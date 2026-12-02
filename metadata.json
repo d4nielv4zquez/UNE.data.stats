@@ -1,0 +1,6 @@
+{
+  "name": "Pulso SEN",
+  "description": "Monitor ciudadano piloto del Sistema Electroenergético Nacional (SEN) en Cuba: déficit energético, demanda, circuitos por provincia, estado de termoeléctricas, gráficas históricas y partes de Telegram.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
