@@ -16,7 +16,7 @@ import com.example.data.model.ThermalPlant
         CircuitInfo::class,
         DailySenStat::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class SenDatabase : RoomDatabase() {
@@ -32,7 +32,10 @@ abstract class SenDatabase : RoomDatabase() {
                     context.applicationContext,
                     SenDatabase::class.java,
                     "pulso_sen_pilot.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

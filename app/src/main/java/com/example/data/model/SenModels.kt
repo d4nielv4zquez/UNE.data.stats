@@ -1,6 +1,7 @@
 package com.example.data.model
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 object CubaProvinces {
@@ -42,9 +43,13 @@ enum class CircuitStatus(val label: String) {
     CON_SERVICIO("Con servicio")
 }
 
-@Entity(tableName = "partes")
+@Entity(
+    tableName = "partes",
+    indices = [Index(value = ["externalId"], unique = true)]
+)
 data class ParteReport(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val externalId: String = "",
     val title: String,
     val channelName: String,
     val channelHandle: String,
@@ -60,7 +65,9 @@ data class ParteReport(
     val affectedCircuitsSummary: String,
     val plantIncidentSummary: String?,
     val fullText: String,
-    val sourceNote: String
+    val sourceNote: String,
+    val sourceUrl: String? = null,
+    val isLiveNetworkSource: Boolean = false
 )
 
 @Entity(tableName = "thermal_plants")
@@ -126,13 +133,49 @@ data class AlertPreferences(
     val subscribedProvinces: Set<String> = setOf("La Habana", "Matanzas"),
     val officialChannelsOnly: Boolean = true,
     val notifyPlantOutages: Boolean = true,
-    val deficitThresholdMw: Int = 1000
+    val deficitThresholdMw: Int = 1000,
+    val autoBackgroundSync: Boolean = true,
+    val lastSyncEpochMs: Long = 0L,
+    val customSources: Set<String> = emptySet()
 )
+
+enum class SourceKind(val label: String) {
+    RSS_FEED("RSS / Web"),
+    NEWS_AGGREGATOR("Noticias en vivo"),
+    TELEGRAM_PUBLIC("Telegram público")
+}
 
 data class TrackedTelegramChannel(
     val handle: String,
     val displayName: String,
     val scopeLabel: String,
+    val province: String?,
     val isOfficial: Boolean,
+    val kind: SourceKind,
+    val endpointUrl: String,
     val description: String
 )
+
+data class LiveSourceStatus(
+    val sourceName: String,
+    val handleOrDomain: String,
+    val kind: SourceKind,
+    val isSuccess: Boolean,
+    val itemsFound: Int,
+    val detailMessage: String
+)
+
+data class ProvinceGridSnapshot(
+    val province: String,
+    val shortCode: String,
+    val demandMw: Int,
+    val deficitMw: Int,
+    val availabilityMw: Int,
+    val isDirectReport: Boolean,
+    val sourceLabel: String,
+    val latestParte: ParteReport?,
+    val reportsCount: Int
+) {
+    val deficitRatio: Float
+        get() = if (demandMw > 0) (deficitMw.toFloat() / demandMw.toFloat()).coerceIn(0f, 1f) else 0f
+}

@@ -15,14 +15,14 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ElectricMeter
 import androidx.compose.material.icons.filled.Feed
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ElectricMeter
 import androidx.compose.material.icons.outlined.Feed
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +57,7 @@ import com.example.ui.components.DayStatDetailSheet
 import com.example.ui.components.IngestParteDialog
 import com.example.ui.components.ParteDetailSheet
 import com.example.ui.components.PlantDetailDialog
+import com.example.ui.components.SourceHealthDialog
 import com.example.ui.screens.AlertasScreen
 import com.example.ui.screens.CircuitosScreen
 import com.example.ui.screens.HistorialScreen
@@ -85,8 +86,8 @@ private val navDestinations = listOf(
     NavDestinationItem(
         route = SenRoutes.MONITOR,
         labelRes = R.string.nav_monitor,
-        selectedIcon = Icons.Filled.Bolt,
-        unselectedIcon = Icons.Outlined.Bolt
+        selectedIcon = Icons.Filled.Map,
+        unselectedIcon = Icons.Outlined.Map
     ),
     NavDestinationItem(
         route = SenRoutes.PARTES,
@@ -134,6 +135,7 @@ fun PulsoSenApp(viewModel: SenViewModel = viewModel()) {
     val selectedPlant by viewModel.selectedPlantDetail.collectAsStateWithLifecycle()
 
     var showIngestDialog by remember { mutableStateOf(false) }
+    var showSourceHealthDialog by remember { mutableStateOf(false) }
 
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -242,18 +244,17 @@ fun PulsoSenApp(viewModel: SenViewModel = viewModel()) {
                     composable(SenRoutes.MONITOR) {
                         MonitorScreen(
                             state = uiState,
-                            onSimulateUpdate = viewModel::simulateLiveTelegramUpdate,
+                            onSelectMapProvince = viewModel::selectMapProvince,
+                            onSyncLiveNow = { viewModel.syncAllLiveSources(notifyOnNew = true, showToast = true) },
                             onOpenIngestDialog = { showIngestDialog = true },
-                            onOpenParte = viewModel::openParteDetail,
-                            onOpenPlant = viewModel::openPlantDetail,
-                            onNavigateToPartes = { navigateToTab(SenRoutes.PARTES) },
-                            onNavigateToCircuits = {
-                                viewModel.setRedSubTab(RedSubTab.CIRCUITS)
-                                viewModel.setSelectedProvince(uiState.alertPreferences.preferredProvince)
-                                navigateToTab(SenRoutes.RED)
+                            onOpenSourceHealth = { showSourceHealthDialog = true },
+                            onNavigateToProvincePartes = { prov ->
+                                viewModel.filterPartesForProvince(prov)
+                                navigateToTab(SenRoutes.PARTES)
                             },
-                            onNavigateToPlants = {
-                                viewModel.setRedSubTab(RedSubTab.PLANTS)
+                            onNavigateToProvinceCircuits = { prov ->
+                                viewModel.setRedSubTab(RedSubTab.CIRCUITS)
+                                viewModel.setSelectedProvince(prov)
                                 navigateToTab(SenRoutes.RED)
                             }
                         )
@@ -262,11 +263,14 @@ fun PulsoSenApp(viewModel: SenViewModel = viewModel()) {
                         PartesScreen(
                             state = uiState,
                             onFilterChange = viewModel::setPartesFilter,
+                            onProvinceFilterChange = viewModel::setPartesProvinceFilter,
                             onSearchChange = viewModel::setPartesSearchQuery,
                             onOpenParte = viewModel::openParteDetail,
                             onOpenIngestDialog = { showIngestDialog = true },
-                            onSimulateUpdate = viewModel::simulateLiveTelegramUpdate,
-                            onSyncPublicChannel = viewModel::syncPublicTelegramChannel
+                            onSyncAllLive = { viewModel.syncAllLiveSources(notifyOnNew = true, showToast = true) },
+                            onSyncSingleSource = viewModel::syncSingleTrackedSource,
+                            onAddCustomSource = viewModel::addCustomSource,
+                            onRemoveCustomSource = viewModel::removeCustomSource
                         )
                     }
                     composable(SenRoutes.RED) {
@@ -293,6 +297,7 @@ fun PulsoSenApp(viewModel: SenViewModel = viewModel()) {
                             state = uiState,
                             hasNotificationPermissionInitial = viewModel.hasNotificationPermission(),
                             onToggleNotificationsEnabled = viewModel::setNotificationsEnabled,
+                            onToggleAutoBackgroundSync = viewModel::setAutoBackgroundSync,
                             onSetPreferredProvince = viewModel::setPreferredProvince,
                             onToggleSubscribedProvince = viewModel::toggleSubscribedProvince,
                             onToggleOfficialOnly = viewModel::setOfficialChannelsOnly,
@@ -327,9 +332,17 @@ fun PulsoSenApp(viewModel: SenViewModel = viewModel()) {
         )
     }
 
+    if (showSourceHealthDialog) {
+        SourceHealthDialog(
+            statuses = uiState.sourceStatuses,
+            onDismiss = { showSourceHealthDialog = false },
+            onRefreshNow = { viewModel.syncAllLiveSources(notifyOnNew = true, showToast = true) }
+        )
+    }
+
     if (showIngestDialog) {
         IngestParteDialog(
-            isSyncingTelegram = uiState.isSyncingTelegram,
+            isSyncingLive = uiState.isSyncingLive,
             onDismiss = { showIngestDialog = false },
             onSubmitText = viewModel::ingestManualParte,
             onFetchPublicChannel = viewModel::syncPublicTelegramChannel

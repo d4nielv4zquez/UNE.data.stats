@@ -1,12 +1,12 @@
 <resources>
     <string name="app_name">Pulso SEN</string>
     <string name="app_subtitle">Monitor ciudadano del SEN</string>
-    <string name="nav_monitor">Monitor</string>
+    <string name="nav_monitor">Mapa</string>
     <string name="nav_partes">Partes</string>
     <string name="nav_circuitos">Red</string>
     <string name="nav_historial">Historial</string>
     <string name="nav_alertas">Alertas</string>
     <string name="notif_channel_name">Alertas del SEN por provincia</string>
     <string name="notif_channel_desc">Notificaciones sobre partes informativos, déficit eléctrico y salidas de termoeléctricas según tus provincias.</string>
-    <string name="pilot_disclaimer">Aplicación piloto ciudadana e independiente. No está afiliada ni representa a la Unión Eléctrica (UNE) ni a organismos gubernamentales; unifica partes públicos de canales oficiales verificados y canales comunitarios de Telegram.</string>
+    <string name="pilot_disclaimer">Aplicación ciudadana independiente. No está afiliada ni representa a la Unión Eléctrica (UNE) ni a organismos gubernamentales; unifica partes públicos de medios oficiales, prensa independiente, prensa provincial y canales de Telegram.</string>
 </resources>

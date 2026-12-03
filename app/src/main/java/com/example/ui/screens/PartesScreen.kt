@@ -19,10 +19,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,9 +43,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.CubaProvinces
 import com.example.data.model.ParteReport
+import com.example.data.model.TrackedTelegramChannel
 import com.example.ui.components.OfficialSourceBadge
 import com.example.ui.components.ParteCard
+import com.example.ui.components.ScopePill
 import com.example.ui.viewmodel.PartesFilter
 import com.example.ui.viewmodel.SenUiState
 
@@ -51,14 +56,18 @@ import com.example.ui.viewmodel.SenUiState
 fun PartesScreen(
     state: SenUiState,
     onFilterChange: (PartesFilter) -> Unit,
+    onProvinceFilterChange: (String) -> Unit,
     onSearchChange: (String) -> Unit,
     onOpenParte: (ParteReport) -> Unit,
     onOpenIngestDialog: () -> Unit,
-    onSimulateUpdate: () -> Unit,
-    onSyncPublicChannel: (String) -> Unit,
+    onSyncAllLive: () -> Unit,
+    onSyncSingleSource: (TrackedTelegramChannel) -> Unit,
+    onAddCustomSource: (String) -> Unit,
+    onRemoveCustomSource: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showChannelsList by remember { mutableStateOf(false) }
+    var customSourceInput by remember { mutableStateOf("") }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -69,19 +78,27 @@ fun PartesScreen(
                 .fillMaxSize()
                 .widthIn(max = 720.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Partes Unificados",
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-                    Text(
-                        text = "Consolida reportes de canales oficiales UNE / Empresas Eléctricas y canales comunitarios de Telegram.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Partes Unificados",
+                            style = MaterialTheme.typography.headlineMedium
+                        )
+                        Text(
+                            text = "Medios oficiales, prensa independiente, provincial y Telegram",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -91,6 +108,25 @@ fun PartesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
+                        onClick = onSyncAllLive,
+                        enabled = !state.isSyncingLive,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("partes_sync_live_button")
+                    ) {
+                        if (state.isSyncingLive) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.isSyncingLive) "Buscando..." else "Actualizar", maxLines = 1)
+                    }
+                    OutlinedButton(
                         onClick = onOpenIngestDialog,
                         modifier = Modifier
                             .weight(1f)
@@ -98,17 +134,7 @@ fun PartesScreen(
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Pegar o leer canal")
-                    }
-                    OutlinedButton(
-                        onClick = onSimulateUpdate,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("partes_simulate_button")
-                    ) {
-                        Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Simular parte")
+                        Text("Pegar parte", maxLines = 1)
                     }
                 }
             }
@@ -117,7 +143,7 @@ fun PartesScreen(
                 OutlinedTextField(
                     value = state.partesSearchQuery,
                     onValueChange = onSearchChange,
-                    placeholder = { Text("Buscar por provincia, circuito, CTE o canal...") },
+                    placeholder = { Text("Buscar por provincia, circuito, CTE o medio...") },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Buscar") },
                     trailingIcon = {
                         if (state.partesSearchQuery.isNotEmpty()) {
@@ -141,8 +167,8 @@ fun PartesScreen(
                             selected = state.partesFilter == filter,
                             onClick = { onFilterChange(filter) },
                             label = {
-                                val txt = if (filter == PartesFilter.MY_PROVINCE) {
-                                    state.alertPreferences.preferredProvince
+                                val txt = if (filter == PartesFilter.PROVINCE_SELECTED) {
+                                    state.partesProvinceFilter
                                 } else {
                                     filter.label
                                 }
@@ -154,7 +180,22 @@ fun PartesScreen(
                 }
             }
 
-            // Tracked Telegram Channels Directory Toggle
+            if (state.partesFilter == PartesFilter.PROVINCE_SELECTED) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(CubaProvinces.ALL) { prov ->
+                            FilterChip(
+                                selected = state.partesProvinceFilter == prov,
+                                onClick = { onProvinceFilterChange(prov) },
+                                label = { Text(prov, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.testTag("partes_prov_chip_$prov")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Collapsible Real Sources & Custom Feed Manager
             item {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
@@ -164,7 +205,7 @@ fun PartesScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
@@ -174,16 +215,17 @@ fun PartesScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
                                     Icons.Filled.Forum,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                                 Text(
-                                    text = "Canales monitoreados (${state.trackedChannels.size})",
+                                    text = "Fuentes rastreadas (${state.trackedChannels.size + state.alertPreferences.customSources.size})",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                             }
@@ -191,11 +233,61 @@ fun PartesScreen(
                                 onClick = { showChannelsList = !showChannelsList },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                             ) {
-                                Text(if (showChannelsList) "Ocultar" else "Ver fuentes")
+                                Text(if (showChannelsList) "Ocultar" else "Gestionar")
                             }
                         }
 
                         if (showChannelsList) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = customSourceInput,
+                                    onValueChange = { customSourceInput = it },
+                                    placeholder = { Text("@canal o https://.../feed/") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = {
+                                        onAddCustomSource(customSourceInput)
+                                        customSourceInput = ""
+                                    },
+                                    enabled = customSourceInput.isNotBlank()
+                                ) {
+                                    Text("Añadir")
+                                }
+                            }
+
+                            state.alertPreferences.customSources.forEach { custom ->
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Personalizada: $custom",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        IconButton(onClick = { onRemoveCustomSource(custom) }) {
+                                            Icon(Icons.Filled.DeleteOutline, contentDescription = "Eliminar fuente")
+                                        }
+                                    }
+                                }
+                            }
+
                             state.trackedChannels.forEach { ch ->
                                 Surface(
                                     shape = MaterialTheme.shapes.small,
@@ -233,17 +325,16 @@ fun PartesScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = "Ámbito: ${ch.scopeLabel}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
+                                            ScopePill(
+                                                label = "${ch.kind.label} · ${ch.scopeLabel}",
+                                                accentColor = MaterialTheme.colorScheme.primary
                                             )
                                             OutlinedButton(
-                                                onClick = { onSyncPublicChannel(ch.handle) },
-                                                enabled = !state.isSyncingTelegram,
+                                                onClick = { onSyncSingleSource(ch) },
+                                                enabled = !state.isSyncingLive,
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                                             ) {
-                                                Text("Leer t.me/s", style = MaterialTheme.typography.labelSmall)
+                                                Text("Consultar", style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
                                     }
@@ -271,7 +362,7 @@ fun PartesScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Prueba limpiar la búsqueda, cambiar el filtro de canal o pegar un nuevo parte de Telegram.",
+                                text = "Pulsa 'Actualizar' o cambia los filtros.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

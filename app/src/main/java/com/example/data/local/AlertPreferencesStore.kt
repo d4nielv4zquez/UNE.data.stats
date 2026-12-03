@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -22,6 +23,9 @@ class AlertPreferencesStore(private val context: Context) {
         val OFFICIAL_CHANNELS_ONLY = booleanPreferencesKey("official_channels_only")
         val NOTIFY_PLANT_OUTAGES = booleanPreferencesKey("notify_plant_outages")
         val DEFICIT_THRESHOLD_MW = intPreferencesKey("deficit_threshold_mw")
+        val AUTO_BACKGROUND_SYNC = booleanPreferencesKey("auto_background_sync")
+        val LAST_SYNC_EPOCH_MS = longPreferencesKey("last_sync_epoch_ms")
+        val CUSTOM_SOURCES = stringSetPreferencesKey("custom_sources")
     }
 
     val preferencesFlow: Flow<AlertPreferences> = context.alertDataStore.data.map { prefs ->
@@ -31,7 +35,10 @@ class AlertPreferencesStore(private val context: Context) {
             subscribedProvinces = prefs[Keys.SUBSCRIBED_PROVINCES] ?: setOf("La Habana", "Matanzas"),
             officialChannelsOnly = prefs[Keys.OFFICIAL_CHANNELS_ONLY] ?: true,
             notifyPlantOutages = prefs[Keys.NOTIFY_PLANT_OUTAGES] ?: true,
-            deficitThresholdMw = prefs[Keys.DEFICIT_THRESHOLD_MW] ?: 1000
+            deficitThresholdMw = prefs[Keys.DEFICIT_THRESHOLD_MW] ?: 1000,
+            autoBackgroundSync = prefs[Keys.AUTO_BACKGROUND_SYNC] ?: true,
+            lastSyncEpochMs = prefs[Keys.LAST_SYNC_EPOCH_MS] ?: 0L,
+            customSources = prefs[Keys.CUSTOM_SOURCES] ?: emptySet()
         )
     }
 
@@ -68,5 +75,29 @@ class AlertPreferencesStore(private val context: Context) {
 
     suspend fun setDeficitThresholdMw(thresholdMw: Int) {
         context.alertDataStore.edit { it[Keys.DEFICIT_THRESHOLD_MW] = thresholdMw }
+    }
+
+    suspend fun setAutoBackgroundSync(enabled: Boolean) {
+        context.alertDataStore.edit { it[Keys.AUTO_BACKGROUND_SYNC] = enabled }
+    }
+
+    suspend fun setLastSyncEpochMs(epochMs: Long) {
+        context.alertDataStore.edit { it[Keys.LAST_SYNC_EPOCH_MS] = epochMs }
+    }
+
+    suspend fun addCustomSource(source: String) {
+        val clean = source.trim()
+        if (clean.isBlank()) return
+        context.alertDataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_SOURCES] ?: emptySet()
+            prefs[Keys.CUSTOM_SOURCES] = current + clean
+        }
+    }
+
+    suspend fun removeCustomSource(source: String) {
+        context.alertDataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_SOURCES] ?: emptySet()
+            prefs[Keys.CUSTOM_SOURCES] = current - source
+        }
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -64,6 +65,7 @@ fun AlertasScreen(
     state: SenUiState,
     hasNotificationPermissionInitial: Boolean,
     onToggleNotificationsEnabled: (Boolean) -> Unit,
+    onToggleAutoBackgroundSync: (Boolean) -> Unit,
     onSetPreferredProvince: (String) -> Unit,
     onToggleSubscribedProvince: (String) -> Unit,
     onToggleOfficialOnly: (Boolean) -> Unit,
@@ -99,7 +101,7 @@ fun AlertasScreen(
                         style = MaterialTheme.typography.headlineMedium
                     )
                     Text(
-                        text = "Configura alertas según tu provincia, paradas de termoeléctricas y verificación de canal oficial.",
+                        text = "Configura sincronización en segundo plano y alertas según tu provincia, paradas de termoeléctricas y fuentes oficiales.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -139,7 +141,7 @@ fun AlertasScreen(
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = if (hasPermission) "Listo para avisos de déficit y CTEs." else "Actívalo para recibir avisos por provincia.",
+                                    text = if (hasPermission) "Listo para avisos automáticos por provincia." else "Actívalo para recibir avisos por provincia.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -201,11 +203,40 @@ fun AlertasScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Icon(Icons.Filled.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Column {
+                                    Text("Sincronización automática (30 min)", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "Consulta en segundo plano Cubadebate, UNE, Granma y fuentes provinciales cuando hay internet.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = prefs.autoBackgroundSync,
+                                onCheckedChange = onToggleAutoBackgroundSync,
+                                modifier = Modifier.testTag("switch_auto_background_sync")
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(Icons.Filled.Verified, contentDescription = null, tint = StatusOfficialBlue, modifier = Modifier.size(18.dp))
                                 Column {
-                                    Text("Solo canales oficiales", style = MaterialTheme.typography.titleSmall)
+                                    Text("Solo fuentes oficiales", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        "Notificar únicamente si el parte proviene de un canal oficial verificado (UNE / Empresa Eléctrica).",
+                                        "Notificar únicamente si el parte proviene de un canal oficial verificado (UNE, Cubadebate, Empresas Eléctricas).",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -257,8 +288,8 @@ fun AlertasScreen(
                             Slider(
                                 value = prefs.deficitThresholdMw.toFloat(),
                                 onValueChange = { onThresholdChange((it / 50f).roundToInt() * 50) },
-                                valueRange = 500f..1800f,
-                                steps = 25,
+                                valueRange = 500f..2200f,
+                                steps = 33,
                                 modifier = Modifier.testTag("slider_deficit_threshold")
                             )
                         }
@@ -283,7 +314,7 @@ fun AlertasScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Toca las provincias para suscribirte a sus notificaciones (mantén o selecciona tu provincia activa):",
+                            text = "Toca las provincias para suscribirte a sus notificaciones (también consulta noticias locales de esa provincia):",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -349,7 +380,7 @@ fun AlertasScreen(
                 }
             }
 
-            // Pilot Transparency Disclaimer
+            // Transparency Disclaimer
             item {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
@@ -365,7 +396,7 @@ fun AlertasScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Info,
-                            contentDescription = "Información del proyecto piloto",
+                            contentDescription = "Información del proyecto",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )

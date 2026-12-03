@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,9 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Factory
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Public
@@ -53,11 +57,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.DailySenStat
+import com.example.data.model.LiveSourceStatus
 import com.example.data.model.ParteReport
 import com.example.data.model.PlantStatus
 import com.example.data.model.ThermalPlant
@@ -103,12 +109,12 @@ fun OfficialSourceBadge(
         ) {
             Icon(
                 imageVector = if (isOfficial) Icons.Filled.Verified else Icons.Filled.Forum,
-                contentDescription = if (isOfficial) "Canal oficial verificado" else "Canal comunitario de Telegram",
+                contentDescription = if (isOfficial) "Fuente oficial verificada" else "Fuente alternativa / comunitaria",
                 tint = fgColor,
                 modifier = Modifier.size(13.dp)
             )
             Text(
-                text = if (isOfficial) "CANAL OFICIAL" else "TELEGRAM COMUNITARIO",
+                text = if (isOfficial) "FUENTE OFICIAL" else "ALTERNATIVA",
                 style = MaterialTheme.typography.labelSmall,
                 color = fgColor,
                 fontWeight = FontWeight.Bold
@@ -299,7 +305,15 @@ fun ParteCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OfficialSourceBadge(isOfficial = parte.isOfficialChannel)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OfficialSourceBadge(isOfficial = parte.isOfficialChannel)
+                    if (parte.isLiveNetworkSource) {
+                        ScopePill(label = "EN VIVO", accentColor = StatusOnlineEmerald)
+                    }
+                }
                 Text(
                     text = parte.timestampDisplay,
                     style = MaterialTheme.typography.labelSmall,
@@ -401,6 +415,7 @@ fun ParteDetailSheet(
     parte: ParteReport,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -504,6 +519,22 @@ fun ParteDetailSheet(
                     modifier = Modifier.padding(14.dp)
                 )
             }
+
+            if (!parte.sourceUrl.isNullOrBlank()) {
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(parte.sourceUrl))
+                            context.startActivity(intent)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Abrir publicación original")
+                }
+            }
         }
     }
 }
@@ -598,7 +629,7 @@ fun DayStatDetailSheet(
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     Text(
-                        text = "Fuentes unificadas: ${day.officialReportsCount} partes oficiales · ${day.communityReportsCount} reportes comunitarios de Telegram",
+                        text = "Fuentes unificadas: ${day.officialReportsCount} partes oficiales · ${day.communityReportsCount} reportes alternativos",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -635,13 +666,13 @@ fun PlantDetailDialog(
                 ScopePill(label = "${plant.province} · ${PlantStatus.valueOf(plant.status).label}", accentColor = statusColor)
                 Text(text = plant.unitStatusSummary, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "Aporte actual: ${plant.availableMw} MW de ${plant.capacityMw} MW nominales.",
+                    text = "Aporte ref.: ${plant.availableMw} MW de ${plant.capacityMw} MW nominales.",
                     style = MonoMetricSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
                 Text(text = plant.incidentNote, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    text = "Último reporte: ${plant.lastUpdated}",
+                    text = "Actualizado: ${plant.lastUpdated}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -651,20 +682,99 @@ fun PlantDetailDialog(
 }
 
 @Composable
+fun SourceHealthDialog(
+    statuses: List<LiveSourceStatus>,
+    onDismiss: () -> Unit,
+    onRefreshNow: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Estado de fuentes en vivo", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Cuando los canales oficiales de Telegram están restringidos, Pulso SEN obtiene los partes en tiempo real mediante fuentes web abiertas (Cubadebate, UNE, Granma y noticias provinciales).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (statuses.isEmpty()) {
+                    Text(
+                        text = "Aún no se ha ejecutado una consulta de red en esta sesión.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else {
+                    statuses.forEach { st ->
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Icon(
+                                    imageVector = if (st.isSuccess) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = if (st.isSuccess) StatusOnlineEmerald else StatusWarningAmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${st.sourceName} (${st.kind.label})",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = st.detailMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                onRefreshNow()
+                onDismiss()
+            }) {
+                Text("Reintentar ahora")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cerrar")
+            }
+        }
+    )
+}
+
+@Composable
 fun IngestParteDialog(
-    isSyncingTelegram: Boolean,
+    isSyncingLive: Boolean,
     onDismiss: () -> Unit,
     onSubmitText: (rawText: String, channelHandle: String, forceOfficial: Boolean?) -> Unit,
     onFetchPublicChannel: (handle: String) -> Unit
 ) {
-    var handle by remember { mutableStateOf("@ElectricaCuba") }
+    var handle by remember { mutableStateOf("@ceelh") }
     var rawText by remember { mutableStateOf("") }
-    var officialMode by remember { mutableStateOf<Boolean?>(null) } // null = auto-detect
+    var officialMode by remember { mutableStateOf<Boolean?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Unificar parte de Telegram", style = MaterialTheme.typography.titleLarge)
+            Text("Pegar parte o leer canal", style = MaterialTheme.typography.titleLarge)
         },
         text = {
             Column(
@@ -672,15 +782,15 @@ fun IngestParteDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Pega un mensaje de Telegram (UNE, Empresa Eléctrica provincial o canal ciudadano) para extraer déficit, demanda, provincia, circuitos y CTEs, o intenta leer un canal público (t.me/s/).",
+                    text = "Si un grupo/canal de Telegram es privado o restringido, copia el mensaje desde Telegram y pégalo aquí para extraer déficit, demanda, bloques y termoeléctricas automáticamente.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = handle,
                     onValueChange = { handle = it },
-                    label = { Text("Canal de Telegram") },
-                    placeholder = { Text("@ElectricaCuba") },
+                    label = { Text("Canal de origen") },
+                    placeholder = { Text("@ceelh o @EmpresaElectricaMatanzas") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -709,7 +819,7 @@ fun IngestParteDialog(
                     value = rawText,
                     onValueChange = { rawText = it },
                     label = { Text("Texto del parte informativo") },
-                    placeholder = { Text("Ej: La Habana. Déficit de 1,310 MW, demanda 3,200 MW. Bloque 2 afectado y avería en CTE Guiteras.") },
+                    placeholder = { Text("Ej: Disponibilidad 1 135 MW y demanda 2 750 MW, déficit de 1 615 MW...") },
                     minLines = 4,
                     maxLines = 6,
                     modifier = Modifier
@@ -719,12 +829,12 @@ fun IngestParteDialog(
 
                 OutlinedButton(
                     onClick = { onFetchPublicChannel(handle) },
-                    enabled = !isSyncingTelegram && handle.isNotBlank(),
+                    enabled = !isSyncingLive && handle.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isSyncingTelegram) "Conectando a t.me/s/..." else "Leer últimos mensajes públicos (t.me/s)")
+                    Text(if (isSyncingLive) "Consultando..." else "Intentar leer t.me/s/ público")
                 }
             }
         },

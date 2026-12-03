@@ -18,14 +18,26 @@ interface SenDao {
     @Query("SELECT COUNT(*) FROM partes")
     suspend fun countPartes(): Int
 
+    @Query("SELECT * FROM partes WHERE externalId = :externalId LIMIT 1")
+    suspend fun getParteByExternalId(externalId: String): ParteReport?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertParteIgnore(parte: ParteReport): Long
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertParte(parte: ParteReport): Long
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertPartes(partes: List<ParteReport>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPartesIgnore(partes: List<ParteReport>): List<Long>
+
+    @Query("DELETE FROM partes WHERE isLiveNetworkSource = 0")
+    suspend fun clearPilotSeedPartes()
 
     @Query("SELECT * FROM thermal_plants ORDER BY isCriticalNationalImpact DESC, status ASC, name ASC")
     fun observeThermalPlants(): Flow<List<ThermalPlant>>
+
+    @Query("SELECT * FROM thermal_plants")
+    suspend fun getAllThermalPlants(): List<ThermalPlant>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertThermalPlants(plants: List<ThermalPlant>)
@@ -41,6 +53,12 @@ interface SenDao {
 
     @Query("SELECT * FROM daily_stats ORDER BY dateKey ASC")
     fun observeDailyStats(): Flow<List<DailySenStat>>
+
+    @Query("SELECT * FROM daily_stats WHERE dateKey = :dateKey LIMIT 1")
+    suspend fun getDailyStatByDate(dateKey: String): DailySenStat?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDailyStat(stat: DailySenStat)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDailyStats(stats: List<DailySenStat>)
